@@ -11,7 +11,7 @@ const hx=x=>x.toString(16);
 const bi=s=>BigInt('0x'+s);
 const isHex=s=>typeof s==='string'&&s.length<=256&&/^[1-9a-f][0-9a-f]*$/.test(s)&&bi(s)<P;
 const hexArr=(a,n)=>Array.isArray(a)&&a.length===n&&a.every(isHex);
-const MSG=Array.from({length:38},(_,k)=>BigInt((k+2)*(k+2)));
+const MSG=Array.from({length:39},(_,k)=>BigInt((k+2)*(k+2)));
 const MIDX=new Map(MSG.map((m,k)=>[hx(m),k]));
 const look=x=>MIDX.has(hx(x))?MIDX.get(hx(x)):-1;
 function rnd(n){const a=new Uint32Array(1),lim=Math.floor(4294967296/n)*n;for(;;){crypto.getRandomValues(a);if(a[0]<lim)return a[0]%n}}
@@ -28,18 +28,18 @@ async function keyFor(label){
 }
 
 /* ---------- Cards ---------- */
-const SUITS=[{n:'rojo',c:'#d33a2c',i:'#fff'},{n:'azul',c:'#2b62c8',i:'#fff'},{n:'verde',c:'#1d8a4a',i:'#fff'},{n:'holográfico',c:'#b48cff',i:'#fff'}];
-/* Mazo de 38: rojo, azul y verde del 0 al 10 (ids 0 a 32) y 5 holográficas del 11 al 15 (ids 33 a 37).
-   En las rondas gana el número más alto (el 0 es la más floja); dos cartas con el mismo número empatan (parda). */
-const DECK=38,HOLO=3,HOLO_MU=33;
-const suit=k=>k>=33?HOLO:Math.floor(k/11),num=k=>k>=33?k-22:k%11;
+const SUITS=[{n:'rojo',c:'#d33a2c',i:'#fff'},{n:'azul',c:'#2b62c8',i:'#fff'},{n:'verde',c:'#1d8a4a',i:'#fff'},{n:'dorado',c:'#e5a928',i:'#fff'},{n:'holográfico',c:'#b48cff',i:'#fff'}];
+/* Mazo de 39: rojo, azul y verde del 1 al 10 (ids 0 a 29), 4 matas doradas del 11 al 14 (ids 30 a 33) y 5 piezas holográficas del 15 al 19 (ids 34 a 38).
+   En las rondas gana el número más alto (el 1 es la más floja); dos cartas con el mismo número empatan (parda). */
+const DECK=39,MATA=3,HOLO=4,HOLO_MU=34;
+const suit=k=>k>=34?HOLO:k>=30?MATA:Math.floor(k/10),num=k=>k>=30?k-19:(k%10)+1;
 const okCard=k=>Number.isInteger(k)&&k>=0&&k<DECK;
 const power=(k,mu)=>num(k);
 const cname=k=>num(k)+' '+SUITS[suit(k)].n;
-/* Envido de cada carta: el 0 vale 10, del 1 al 4 el doble, del 5 al 7 nada, del 8 al 10 dos, y las holográficas el doble (22 a 30). */
-const isP=(k,mu)=>suit(k)===HOLO;
-const ev=(k,mu)=>isP(k)?2*num(k):num(k)===0?10:num(k)<=4?2*num(k):num(k)<=7?0:2;
-const unit=(k,mu)=>isP(k)?2:ev(k);
+/* Envido de cada carta: del 1 al 4 valen 4 a 7, del 5 al 7 valen 0, del 8 al 10 valen 1 a 3; matas 11 y 12 valen 7, 13 y 14 valen 1; piezas holográficas (15 a 19) valen 27, 27, 28, 29 y 30 (la 2ª o 3ª suma su valor menos 20). */
+const isP=(k,mu)=>suit(k)===HOLO,isM=(k,mu)=>suit(k)===MATA;
+const ev=(k,mu)=>isP(k)?Math.max(27,num(k)+11):isM(k)?(num(k)<=12?7:1):num(k)<=4?num(k)+3:num(k)<=7?0:num(k)-7;
+const unit=(k,mu)=>isP(k)?ev(k)-20:ev(k);
 function envPick(cs,mu){
   const ps=cs.filter(k=>isP(k)).sort((a,b)=>num(b)-num(a));
   if(ps.length){const top=ps[0],rest=cs.filter(k=>k!==top).sort((a,b)=>unit(b)-unit(a));return {v:ev(top)+(rest.length?unit(rest[0]):0),use:rest.length?[top,rest[0]]:[top]}}
@@ -152,7 +152,7 @@ function replay(ctx,h,tb){
       return false;
     }
     if(e&&e.state==='decl'){
-      const t=T(a),first=t===manoT,max=e.kind==='envido'?40:48;
+      const t=T(a),first=t===manoT,max=e.kind==='envido'?37:47;
       if(ev.t==='tantos'&&Number.isInteger(ev.v)&&ev.v>=0&&ev.v<=max&&team(t).includes(ev.who)&&(first||ev.v>e.decl[manoT].v)){e.decl[t]={v:ev.v,who:ev.who};st.calls.push({a,t:'tantos',v:ev.v,who:ev.who})}
       else if(ev.t==='buenas'&&!first){e.decl[t]='buenas';st.calls.push({a,t:'buenas'})}
       else return false;
@@ -427,7 +427,7 @@ function botMove(st,id,K){
   }
   if(e&&e.state==='fpend')return fl.v>=34?{t:'contra'}:{t:'achico'};
   const avail=[0,1,2].filter(i=>!st.used[id].includes(i));
-  const strong=avail.some(i=>power(cs[i],mu)>=9);
+  const strong=avail.some(i=>power(cs[i],mu)>=10);
   if((st.canEnv(id)||st.canFlor2(id)||st.canAnul(id))&&of)return {t:'flor',who:id};
   if(st.pend){if(strong&&st.pend.lv<4&&R<.15)return {t:'call',lv:st.pend.lv+1};return strong||R<.45?{t:'yes'}:{t:'no'}}
   if(st.canEnv(id)){if(env.v>=28&&R<.6)return {t:'env',c:R<.15?'r':'e'}}
@@ -620,7 +620,7 @@ return {
     const Kp=g&&g.prev&&lastS&&lastS.meIn?know(g,g.prev,me):null;
     return {mode,fresh,why:mode==='nodb'?WHY.nodb:(why?WHY[why]:seedErr?WHY.seed:''),canPlay,me,busy,isOwner,reactOk:reactOk&&!!room,s:lastS,g,K,Kp}},
   setHold:(fn,go)=>{holdFn=fn;if(go)tick()},legal,name:nm,isCpu,away:isAway,watchers,docOf,teamBest:(K,st,kind)=>{if(!K)return null;K.self=me;return teamBest(K,st,kind)},
-  card:{suit,num,ev,isP,power,cname,okCard,envPick,florOf},
+  card:{suit,num,ev,isP,isM,power,cname,okCard,envPick,florOf},
   consts:{GOAL,LV,CAP,EN,REACTS,sumEnv,nextEnv},
   act:{takeSeat,switchTeam,sit,addCpu,fillCpu,removeSeat,setSize,start,stop,leave,clearAll,playCard,sing,answer,fold,envCall,florCall,envAns,nextHand,rematch,react}
 };
