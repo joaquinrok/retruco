@@ -8,8 +8,11 @@ const still=matchMedia('(prefers-reduced-motion: reduce)');
 const calm=()=>still.matches&&!document.documentElement.classList.contains('motion');
 const up=t=>String(t).toLocaleUpperCase('es');
 
-/* ---- colores por palo (rojo [alfajor], azul [sol], verde [mate], plateado [matas · tero], dorado [piezas · carpincho]) ---- */
-const COL=[['rojo','#ff8462','#e93135','#981739'],['azul','#39dfff','#1678ee','#133aab'],['verde','#76ec78','#12ae63','#006248'],['plateado','#f5f8ff','#b8c4d9','#2f3a52'],['dorado','#fff7c4','#f2b629','#5c2e04']];
+/* ---- estilo de cartas: clásicas (matas doradas, piezas holográficas) o ilustradas (matas plateadas con tero, piezas doradas con carpincho) ---- */
+const COL_C=[['rojo','#ff8462','#e93135','#981739'],['azul','#39dfff','#1678ee','#133aab'],['verde','#76ec78','#12ae63','#006248'],['dorado','#fff0a6','#e5a928','#7c4908'],['holográfico','#e7c8ff','#a77bff','#5b34b8']];
+const COL_A=[['rojo','#ff8462','#e93135','#981739'],['azul','#39dfff','#1678ee','#133aab'],['verde','#76ec78','#12ae63','#006248'],['plateado','#f5f8ff','#b8c4d9','#2f3a52'],['dorado','#fff7c4','#f2b629','#5c2e04']];
+let ART=false;try{ART=localStorage.getItem('rt.cards')==='art'}catch(e){}
+let COL=ART?COL_A:COL_C;document.documentElement.classList.toggle('art',ART);
 const SUIT_LABEL=['alfajor','sol uruguayo','mate','tero','carpincho'];
 const SUIT_SVG=(()=>{
   const mk=(g,p)=>{const h=g.length,w=g[0].length;let r="";
@@ -31,9 +34,9 @@ const SUIT_SVG=(()=>{
 })();
 function card(k,mu,cls,noPts){
   const s=C.suit(k),n=C.num(k),[name,l,c,d]=COL[s],hasMu=C.okCard(mu);
-  const mc=hasMu&&s===C.suit(mu),pz=hasMu&&C.isP(k,mu),mt=s===3,su=s<3,pts=hasMu?C.ev(k,mu):null;
-  const inner='<span class="rank" data-n="'+n+'">'+n+'</span><span class="slogo" aria-hidden="true">'+SUIT_SVG[s]+'</span>';
-  return '<div class="card'+(s===4?' holo':mt?' mata':' suit')+(n>=10?' dd':'')+(mc?' mcolor':'')+(pz?' pieza':'')+(cls?' '+cls:'')+'" aria-label="'+n+' '+name+' ('+SUIT_LABEL[s]+')'+(pz?', pieza':mt?', mata':'')+(pts!==null?', '+pts+' de envido':'')+'" style="--light:'+l+';--base:'+c+';--dark:'+d+'">'+inner+(pts!==null&&!noPts?'<em>'+pts+' pts</em>':'')+'</div>';
+  const mc=hasMu&&s===C.suit(mu),pz=hasMu&&C.isP(k,mu),mt=s===3,pts=hasMu?C.ev(k,mu):null;
+  const inner='<span class="rank" data-n="'+n+'">'+n+'</span>'+(ART?'<span class="slogo" aria-hidden="true">'+SUIT_SVG[s]+'</span>':'');
+  return '<div class="card'+(s===4?' holo':mt?' mata':ART?' suit':'')+(n>=10?' dd':'')+(mc?' mcolor':'')+(pz?' pieza':'')+(cls?' '+cls:'')+'" aria-label="'+n+' '+name+(ART?' ('+SUIT_LABEL[s]+')':'')+(pz?', pieza':mt?', mata':'')+(pts!==null?', '+pts+' de envido':'')+'" style="--light:'+l+';--base:'+c+';--dark:'+d+'">'+inner+(pts!==null&&!noPts?'<em>'+pts+' pts</em>':'')+'</div>';
 }
 const backCard=cls=>'<div class="card back'+(cls?' '+cls:'')+'" aria-label="Mazo"><span class="rank"></span></div>';
 
@@ -313,21 +316,27 @@ $('.home').addEventListener('click',e=>{
 });
 
 /* ---- pantalla de reglas al empezar ---- */
-const HOWTO=[['Mazo','las cartas de color van del 1 al 10, hay 4 matas plateadas (tero) del 11 al 14 y 5 piezas doradas (carpincho) del 15 al 19.'],
+const nm=()=>ART?{m:'matas plateadas (tero)',p:'piezas doradas (carpincho)',mm:'dos teros',m3:'tres teros'}:{m:'matas doradas',p:'piezas holográficas',mm:'dos matas',m3:'tres matas'};
+const HOWTO=()=>{const w=nm();return [['Mazo','las cartas de color van del 1 al 10, hay 4 '+w.m+' del 11 al 14 y 5 '+w.p+' del 15 al 19.'],
  ['Rondas','manos de 3 cartas. En cada ronda gana la carta más alta, y ganás la mano con 2 de 3.'],
  ['Truco','subí lo que vale la mano a 2, 3 o 4 puntos.'],
- ['Envido','cuentan tus 2 mejores cartas. Dos del mismo color (o dos teros) suman 20 más sus puntos: por ejemplo, el 4 (7) y el 3 (6) rojos son 33.'],
- ['Flor','tres del mismo color (o tres teros), una pieza y dos del mismo color, o dos piezas y cualquier otra carta.']];
+ ['Envido','cuentan tus 2 mejores cartas. Dos del mismo color (o '+w.mm+') suman 20 más sus puntos: por ejemplo, el 4 (7) y el 3 (6) rojos son 33.'],
+ ['Flor','tres del mismo color (o '+w.m3+'), una pieza y dos del mismo color, o dos piezas y cualquier otra carta.']]};
 let dealWait={k:'',t:0},howSeen=new Set(),howForced=false,howShowKey=null;
 const hkOf=g=>'rt_howto_'+g.ctx.key;
 function howDone(g){if(howSeen.has(g.ctx.key))return true;try{return localStorage.getItem(hkOf(g))==='1'}catch(e){return false}}
-const howEl=(()=>{const d=document.createElement('div');d.className='howto';d.hidden=true;
+const howEl=(()=>{const d=document.createElement('div');d.className='howto';d.hidden=true;main.append(d);return d})();
+function fillHow(){const d=howEl;
   const MU=34,cd=k=>card(k,MU,'',true),row=s=>'<div class="hrow r'+s+'">'+Array.from({length:10},(_,n)=>cd(s*10+n)).join('')+'</div>';
-  d.innerHTML='<div class=hscroll><h2>CÓMO SE JUEGA</h2><div class=hdeck><div class=hcols>'+row(2)+row(1)+row(0)+'</div><div class=hcap>1 AL 10 · ALFAJOR, SOL Y MATE</div><div class=hmata>'+[30,31,32,33].map(cd).join('')+'</div><div class=hcap>MATAS · TERO (11 AL 14)</div><div class=hholo>'+[34,35,36,37,38].map(cd).join('')+'</div><div class=hcap>PIEZAS · CARPINCHO (15 AL 19)</div></div>'
-   +'<ol>'+HOWTO.map(([b,t])=>'<li><b>'+esc(b)+':</b> '+esc(t)+'</li>').join('')+'</ol></div>'
+  const cap=ART?['1 AL 10 · ALFAJOR, SOL Y MATE','MATAS · TERO (11 AL 14)','PIEZAS · CARPINCHO (15 AL 19)']:['1 AL 10 · ROJO, AZUL Y VERDE','MATAS (11 AL 14)','PIEZAS (15 AL 19)'];
+  d.innerHTML='<div class=hscroll><h2>CÓMO SE JUEGA</h2><div class=hdeck><div class=hcols>'+row(2)+row(1)+row(0)+'</div><div class=hcap>'+cap[0]+'</div><div class=hmata>'+[30,31,32,33].map(cd).join('')+'</div><div class=hcap>'+cap[1]+'</div><div class=hholo>'+[34,35,36,37,38].map(cd).join('')+'</div><div class=hcap>'+cap[2]+'</div></div>'
+   +'<ol>'+HOWTO().map(([b,t])=>'<li><b>'+esc(b)+':</b> '+esc(t)+'</li>').join('')+'</ol></div>'
    +'<div class=hfoot><span>PRIMERO A '+K0.GOAL+'</span><button type=button>JUGAR</button></div>';
-  d.querySelector('.hfoot button').onclick=()=>{d.hidden=true;howForced=false;const v=prevV;if(v&&!v.home){howSeen.add(v.g.ctx.key);try{localStorage.setItem(hkOf(v.g),'1')}catch(e){}}draw();R.setHold(HOLD,true)};
-  main.append(d);return d})();
+  d.querySelector('.hfoot button').onclick=()=>{d.hidden=true;howForced=false;const v=prevV;if(v&&!v.home){howSeen.add(v.g.ctx.key);try{localStorage.setItem(hkOf(v.g),'1')}catch(e){}}draw();R.setHold(HOLD,true)}}
+fillHow();
+function setArt(on){if(ART===on)return;ART=on;COL=on?COL_A:COL_C;document.documentElement.classList.toggle('art',on);
+  try{localStorage.setItem('rt.cards',on?'art':'classic')}catch(e){}
+  fillHow();const S=R.state();tint(S.g&&C.okCard(S.g.live.mu)?C.suit(S.g.live.mu):4);draw();cache.delete(dev);drawMenu(prevV)}
 function howNeeded(v){if(howForced)return true;if(!v||v.home||!v.inG||v.g.winner!==null)return false;if(howDone(v.g))return false;
   if(howShowKey===v.g.ctx.key)return true;const st=v.st;
   const need=st.h===1&&!Object.values(st.used||{}).some(x=>x.length);if(need)howShowKey=v.g.ctx.key;return need}
@@ -338,11 +347,12 @@ const HOLD=(g,st)=>!howForced&&!howEl.hidden&&st.h===1&&howShowKey===g.ctx.key;R
 const dev=$('.dev');
 function drawMenu(v){
   if(dev.hidden)return;const S=R.state(),A=R.act;
-  if(menuMode==='rules'){put(dev,'<div class=top><button type=button data-m=menu>‹ Menú</button><b>Reglas</b><button type=button data-close aria-label="Cerrar">✕</button></div><ul>'+RULES.map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>');return}
+  if(menuMode==='rules'){put(dev,'<div class=top><button type=button data-m=menu>‹ Menú</button><b>Reglas</b><button type=button data-close aria-label="Cerrar">✕</button></div><ul>'+RULES().map(r=>'<li>'+esc(r)+'</li>').join('')+'</ul>');return}
   const inG=v&&!v.home&&v.inG,sure=(t,on)=>Date.now()<t?on:null;
   put(dev,'<div class=top><b>Menú</b><button type=button data-close aria-label="Cerrar">✕</button></div>'
    +(S.reactOk&&S.canPlay?'<div class=reacts>'+K0.REACTS.map((r,i)=>'<button type=button data-r='+i+'>'+esc(r)+'</button>').join('')+'</div>':'')
    +'<div class=mrow><button type=button data-a=howto>Cómo se juega</button><button type=button data-m=rules>Reglas</button></div>'
+   +'<div class=cstyle><span>Cartas</span><div><button type=button data-cs=0 class="'+(ART?'':'on')+'">Clásicas</button><button type=button data-cs=1 class="'+(ART?'on':'')+'">Ilustradas</button></div></div>'
    +'<div class="mlist acts">'
    +(inG?'<button type=button data-a=restart class="'+(Date.now()<restartArm?'warn':'')+'">'+(Date.now()<restartArm?'Tocá de nuevo: reinicia para todos':'Volver a empezar')+'</button>'
         +'<button type=button data-a=home class="'+(Date.now()<stopArm?'warn':'')+'">'+(Date.now()<stopArm?'Tocá de nuevo: vuelve para todos':'Volver a la mesa')+'</button>':'')
@@ -355,6 +365,7 @@ $('header').addEventListener('keydown',e=>{if(e.target.closest('section')&&['Ent
 dev.addEventListener('click',e=>{
   const t=e.target.closest('button');if(!t)return;const d=t.dataset,A=R.act;
   if(d.close!==undefined){dev.hidden=true;return}
+  if(d.cs!==undefined){setArt(d.cs==='1');return}
   if(d.m){menuMode=d.m;drawMenu(prevV);return}
   if(d.r){A.react(+d.r);dev.hidden=true;return}
   const arm=(get,set,fn)=>{if(Date.now()<get()){set(0);fn();dev.hidden=true}else{set(Date.now()+3000);drawMenu(prevV);setTimeout(()=>drawMenu(prevV),3050)}};
@@ -364,15 +375,15 @@ dev.addEventListener('click',e=>{
   else if(d.a==='leave')arm(()=>leaveArm,x=>leaveArm=x,()=>A.leave());
 });
 dev.addEventListener('change',e=>{document.documentElement.classList.toggle('motion',e.target.checked)});
-const RULES=['Mazo de 39: rojo (alfajor), azul (sol) y verde (mate) del 1 al 10, cuatro matas plateadas (tero) del 11 al 14, y cinco piezas doradas holográficas (carpincho) del 15 al 19. Se reparten 3 cartas a cada uno.',
+const RULES=()=>{const w=nm();return ['Mazo de 39: '+(ART?'rojo (alfajor), azul (sol) y verde (mate)':'rojo, azul y verde')+' del 1 al 10, cuatro '+w.m+' del 11 al 14, y cinco '+w.p+' del 15 al 19. Se reparten 3 cartas a cada uno.',
  'En cada ronda gana el número más alto, sin importar el color; el 1 es la más floja. Si las más altas son iguales y de equipos distintos es parda.',
  'Gana la mano el equipo que gana dos rondas. Arranca valiendo 1. La partida es a 20.',
  'Truco vale 2, retruco 3 y vale cuatro 4. Solo puede subir el equipo que aceptó. Si no quieren, el que cantó se lleva lo que valía.',
  'Al mazo: tu equipo deja la mano y tus cartas no se muestran.',
- 'Envido de cada carta (el número chico): del 1 al 4 valen 4 a 7, del 5 al 7 valen 0, del 8 al 10 valen 1 a 3; las matas 11 y 12 valen 7, y 13 y 14 valen 1; las piezas doradas (15 a 19) valen 27, 27, 28, 29 y 30.',
- 'Envido: dos del mismo color (o dos matas plateadas) suman 20 más sus valores. Con una pieza dorada, su valor más tu mejor otra carta. Si no, tu mejor carta sola. Se canta en la primera ronda, antes de jugar tu carta: envido 2, real envido 3, falta envido lo que le falta al que va ganando.',
- 'Flor: tres del mismo color (o tres matas plateadas, 20 más sus valores), una pieza con dos del mismo color, o dos piezas con cualquier otra (una 2ª o 3ª pieza suma su valor menos 20: 7 a 9). Es obligatoria: si la tenés, la cantás antes de tirar tu primera carta. Cada flor vale 3, y en mesas de 4 y 6 suman todas las flores del equipo. Si el otro equipo se achica, se lleva 1 más. Con contraflor, la mejor flor se lleva 3 por cada flor de la mesa. La flor anula el envido, aunque ya se haya cantado, si el que la tiene todavía no tiró su primera carta.',
- 'En equipos ves las cartas de tus compañeros. Cualquiera canta en su turno y contesta el pie del otro equipo.'];
+ 'Envido de cada carta (el número chico): del 1 al 4 valen 4 a 7, del 5 al 7 valen 0, del 8 al 10 valen 1 a 3; las matas 11 y 12 valen 7, y 13 y 14 valen 1; las piezas (15 a 19) valen 27, 27, 28, 29 y 30.',
+ 'Envido: dos del mismo color (o '+w.mm+') suman 20 más sus valores. Con una pieza, su valor más tu mejor otra carta. Si no, tu mejor carta sola. Se canta en la primera ronda, antes de jugar tu carta: envido 2, real envido 3, falta envido lo que le falta al que va ganando.',
+ 'Flor: tres del mismo color (o '+w.m3+', 20 más sus valores), una pieza con dos del mismo color, o dos piezas con cualquier otra (una 2ª o 3ª pieza suma su valor menos 20: 7 a 9). Es obligatoria: si la tenés, la cantás antes de tirar tu primera carta. Cada flor vale 3, y en mesas de 4 y 6 suman todas las flores del equipo. Si el otro equipo se achica, se lleva 1 más. Con contraflor, la mejor flor se lleva 3 por cada flor de la mesa. La flor anula el envido, aunque ya se haya cantado, si el que la tiene todavía no tiró su primera carta.',
+ 'En equipos ves las cartas de tus compañeros. Cualquiera canta en su turno y contesta el pie del otro equipo.']};
 
 /* ---- tu mano: tocar para elegir, tocar de nuevo para jugar ---- */
 const hand=$('.hand');
@@ -622,7 +633,7 @@ R.on('change',draw);
 tint(4);
 document.addEventListener('visibilitychange',draw);
 // versión: si la página quedó abierta con archivos viejos, avisa para recargar
-const BUILD='859521';let verShown=false,verAt=0;
+const BUILD='859522';let verShown=false,verAt=0;
 function checkVer(){if(typeof fetch!=='function'||verShown||Date.now()-verAt<20000)return;verAt=Date.now();
   fetch('index.html?chk='+Date.now(),{cache:'no-store'}).then(r=>r.ok?r.text():'').then(t=>{const m=t.match(/ui\.js\?v=(\w+)/);
     if(m&&m[1]!==BUILD&&!verShown){verShown=true;const d=document.createElement('div');d.className='newver';d.innerHTML='<span>HAY UNA VERSIÓN NUEVA</span><button>RECARGAR</button>';d.querySelector('button').onclick=()=>location.reload();document.body.appendChild(d)}}).catch(()=>{})}
